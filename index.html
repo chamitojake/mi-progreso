@@ -416,7 +416,7 @@ function calcRamo(r){
   if (!completo && pesoFalta>0 && totalPeso>0){
     faltaProm = (min*totalPeso - sumaPond)/pesoFalta;
   }
-  const final = (NP!=null && r.examen!=null) ? r1(wP*NP + wE*r.examen) : null;
+  const final = NP==null ? null : (r.examen!=null ? r1(wP*NP + wE*r.examen) : (wE===0 ? NP : null));
   return {totalPeso, parcialActual, completo, NP, necesita, estadoNec, faltaProm, final, nNotas:conNota.length, base};
 }
 
@@ -565,8 +565,14 @@ function refreshSim(rid){
   res.children[2].querySelector("small").textContent = f>=(r.notaMin||4)-0.05?"Apruebas":"Reprobarías";
   box.querySelector(".simchips").innerHTML = [3,4,5,6,7].map(x=>{ const ff=k.fin(x); return `<span class="simchip ${tone(ff)}">Examen ${fmt(x)} → <b>${fmt(ff)}</b></span>`; }).join("");
 }
+/* Un ramo "Cursando" con parciales y examen completos cuenta como Aprobado/Reprobado con su nota final */
+function efectivo(r){
+  if (r.estado!=="inscrito") return r;
+  const c = calcRamo(r); if (c.final==null) return r;
+  return Object.assign({}, r, {estado: c.final >= (r.notaMin||4)-0.05 ? "aprobado" : "reprobado", notaFinal: c.final, auto: true});
+}
 function render360(){
-  const R = S.ramos;
+  const R = S.ramos.map(efectivo);
   const tot = +S.creditosTotales || 218, obl = +(S.creditosOblig ?? 204), opt = +(S.creditosOpt ?? 14);
   const sumC = (e, f) => R.filter(r=>r.estado===e && (!f || f(r))).reduce((a,r)=>a+(+r.creditos||0),0);
   const isOpt = r => r.tipo==="Optativo";
@@ -625,7 +631,7 @@ function render360(){
 
   const PO=["I","II","III","IV","V","VI"]; const otros = R.filter(r=>r.estado!=="inscrito").sort((a,b)=>(PO.indexOf(a.periodo)-PO.indexOf(b.periodo)));
   $("tbOtros").innerHTML = otros.map(r=>`<tr><td class="muted">${esc(r.periodo||"")}</td><td>${esc(r.nombre)}${r.tipo==="Optativo"?'<span class="chip c-mute" style="margin-left:6px">optativo</span>':''}${r.ejemplo?'<span class="pill-ex">ejemplo</span>':''}</td>
-    <td class="r num">${esc(r.creditos)}</td><td class="r num"><b class="${tone(r.notaFinal)}">${r.estado==="pendiente"?"":fmt(r.notaFinal)}</b></td><td>${estadoChip(r.estado)}</td></tr>`).join("")
+    <td class="r num">${esc(r.creditos)}</td><td class="r num"><b class="${tone(r.notaFinal)}">${r.estado==="pendiente"?"":fmt(r.notaFinal)}</b></td><td>${estadoChip(r.estado)}${r.auto?'<span class="muted" style="font-size:.72rem;display:block">según tus notas</span>':''}</td></tr>`).join("")
     || '<tr><td colspan="5" class="muted">Sin ramos.</td></tr>';
 }
 
