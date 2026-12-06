@@ -209,8 +209,8 @@ tr.click.simrow:hover td{background:var(--panel)}
 <div class="wrap">
   <div class="save" id="saveState" aria-live="polite" style="justify-content:flex-end"><i></i><span>Cargando…</span></div>
   <div id="localBanner" class="card" hidden style="border-color:var(--warn);background:var(--warn-bg);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
-    <div style="min-width:0;flex:1 1 260px"><b>Tus datos se guardan solo en este dispositivo.</b> <span class="note" style="color:inherit">Lo que cambies aquí no aparece en el PC. Para que se sincronice solo, usa la versión de Claude en todos tus dispositivos.</span></div>
-    <a class="btn primary" href="https://claude.ai/artifact/BvNtpygwKifKTJcbkV8jjd" target="_blank" rel="noopener" style="text-decoration:none">Abrir versión sincronizada</a>
+    <div style="min-width:0;flex:1 1 260px"><b>Tus datos se guardan solo en este dispositivo.</b> <span class="note" style="color:inherit">Activa la sincronización con GitHub para ver lo mismo en el Mac y el iPhone.</span></div>
+    <button class="btn primary" id="goSync">Activar sincronización</button>
   </div>
   <div>
     <header class="hero">
@@ -320,6 +320,22 @@ tr.click.simrow:hover td{background:var(--panel)}
       </table></div>
       <p class="note" style="margin:10px 0 0">Malla tomada de tu Progreso Académico (3-dic-2026). Los créditos por ramo son estimados: el portal solo muestra totales (50 aprobados, 50 inscritos, 204 del plan). La nota final solo se usa para ramos aprobados o reprobados.</p>
     </div>
+    <div class="card" id="syncCard" hidden>
+      <div class="section-h"><h2>Sincronizar con GitHub</h2><span class="save" id="syncState"><i></i><span>Desactivada</span></span></div>
+      <div id="syncOff">
+        <p class="note" style="margin:0 0 10px">Tus notas se guardan en el repositorio privado <b>chamitojake/mi-progreso-datos</b>, así el Mac y el iPhone muestran lo mismo. Pega aquí tu código de acceso de GitHub (se hace una vez en cada dispositivo y queda guardado solo en ese dispositivo).</p>
+        <div class="formrow">
+          <label for="ghToken" style="flex:1 1 240px">Código de acceso (token)
+            <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" style="width:100%"></label>
+          <button class="btn primary" id="ghConnect">Conectar</button>
+        </div>
+        <p class="note" id="ghMsg" aria-live="polite" style="margin:8px 0 0"></p>
+      </div>
+      <div id="syncOn" hidden>
+        <p class="note" style="margin:0 0 10px">Conectado a <b>chamitojake/mi-progreso-datos</b>. Cada cambio se sube solo y al abrir la app se baja lo más reciente. <span id="syncLast"></span></p>
+        <div class="formrow"><button class="btn" id="ghPull">Actualizar ahora</button><button class="btn ghost danger" id="ghOff">Desconectar este dispositivo</button></div>
+      </div>
+    </div>
     <div class="card">
       <div class="section-h"><h2>Pasar mis datos a otro dispositivo</h2></div>
       <p class="note" style="margin:0 0 10px">Copia tus datos aquí y pégalos en el otro dispositivo (o al revés). Incluye ramos, % y todas tus notas. <span id="lastEdit"></span></p>
@@ -408,8 +424,64 @@ function calcRamo(r){
 let db=null, myDoc=null, saveTimer=null, saving=false, pending=false;
 const saveEl = document.getElementById("saveState");
 function setSave(cls, txt){ saveEl.className = "save " + cls; saveEl.querySelector("span").textContent = txt; }
+/* ---------- sincronización GitHub ---------- */
+const GH = {repo:"chamitojake/mi-progreso-datos", path:"datos.json", key:"duoc-gh-token", sha:null, timer:null, busy:false, again:false, on:false};
+const ghTok = () => { try{ return localStorage.getItem(GH.key)||""; }catch(e){ return ""; } };
+const b64e = t => btoa(unescape(encodeURIComponent(t)));
+const b64d = t => decodeURIComponent(escape(atob(t.replace(/\n/g,""))));
+function ghState(cls, txt){ const el=$("syncState"); if(!el) return; el.className="save "+cls; el.querySelector("span").textContent=txt; }
+async function ghFetch(method, body){
+  const r = await fetch(`https://api.github.com/repos/${GH.repo}/contents/${GH.path}`+(method==="GET"?`?t=${Date.now()}`:""), {method, cache:"no-store",
+    headers:{"Authorization":"Bearer "+ghTok(),"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}, body: body?JSON.stringify(body):undefined});
+  return r;
+}
+async function ghPull(){
+  const r = await ghFetch("GET");
+  if (r.status===404){ GH.sha=null; return null; }
+  if (r.status===401) throw {code:"auth"};
+  if (r.status===403) throw {code:"perm"};
+  if (!r.ok) throw {code:"net"};
+  const j = await r.json(); GH.sha = j.sha;
+  return JSON.parse(b64d(j.content));
+}
+async function ghPush(){
+  if (GH.busy){ GH.again=true; return; }
+  GH.busy=true; ghState("busy","Subiendo…");
+  try{
+    let r = await ghFetch("PUT", {message:"Actualizar notas", content:b64e(JSON.stringify(S)), sha:GH.sha||undefined});
+    if (r.status===409 || r.status===422){ await ghPull().catch(()=>null); r = await ghFetch("PUT", {message:"Actualizar notas", content:b64e(JSON.stringify(S)), sha:GH.sha||undefined}); }
+    if (!r.ok) throw {code: r.status===401?"auth":r.status===403?"perm":"net"};
+    const j = await r.json(); GH.sha = j.content.sha;
+    ghState("ok","Sincronizado"); $("syncLast").textContent = "Última subida: "+fechaTxt(new Date().toISOString())+".";
+  }catch(e){ ghErr(e); }
+  GH.busy=false; if (GH.again){ GH.again=false; ghPush(); }
+}
+function ghErr(e){
+  const m = {auth:"El código de acceso no es válido o venció. Desconecta y pega uno nuevo.", perm:"El código no tiene permiso sobre mi-progreso-datos (Contents: lectura y escritura).", net:"Sin conexión con GitHub; se reintentará al guardar de nuevo."}[e&&e.code]||"No se pudo sincronizar.";
+  ghState("err", e&&e.code==="net" ? "Sin conexión" : "Error"); const g=$("ghMsg"); if (g) g.textContent=m; $("syncLast").textContent=m;
+}
+async function ghSync(first){
+  if (!ghTok()) return;
+  ghState("busy","Sincronizando…");
+  try{
+    const remote = await ghPull();
+    if (remote && Array.isArray(remote.ramos) && (first || !S.editado || (remote.editado||"") > S.editado)){
+      const tab=S.tab; S = remote; S.tab = tab; try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){} renderAll();
+      ghState("ok","Sincronizado"); $("syncLast").textContent = "Datos bajados de GitHub ("+fechaTxt(remote.editado)+").";
+    } else if (!remote || (S.editado||"") > (remote.editado||"")){ await ghPush(); }
+    else { ghState("ok","Sincronizado"); }
+    GH.on = true; $("localBanner").hidden = true;
+  }catch(e){ ghErr(e); }
+}
+function ghUI(){ const on=!!ghTok(); $("syncOff").hidden=on; $("syncOn").hidden=!on; if(!on) ghState("","Desactivada"); }
+function enableGhSync(){
+  $("syncCard").hidden = false; ghUI();
+  if (ghTok()) ghSync();
+  document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible" && ghTok()) ghSync(); });
+}
 function persist(){
   S.editado = new Date().toISOString();
+  if (GH.on && ghTok()){ clearTimeout(GH.timer); ghState("busy","Pendiente…"); GH.timer = setTimeout(ghPush, 1500); }
   try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){}
   clearTimeout(saveTimer);
   if (!myDoc){ setSave("ok","Guardado en este navegador"); return; }
@@ -726,6 +798,15 @@ $("tbEdit").addEventListener("click", e=>{
 });
 function fechaTxt(iso){ try{ return new Date(iso).toLocaleString("es-CL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}); }catch(e){ return iso; } }
 function showLastEdit(){ const el=$("lastEdit"); if (el) el.textContent = S.editado ? "Última modificación aquí: "+fechaTxt(S.editado)+"." : ""; }
+$("goSync").addEventListener("click", ()=>{ showTab("calc"); renderPlan(); renderEdit(); $("syncCard").scrollIntoView({block:"start"}); $("ghToken").focus(); });
+$("ghConnect").addEventListener("click", async ()=>{
+  const t = $("ghToken").value.trim(); if (!t){ $("ghMsg").textContent="Pega tu código de acceso primero."; return; }
+  try{ localStorage.setItem(GH.key, t); }catch(e){ $("ghMsg").textContent="Este navegador no permite guardar el código."; return; }
+  $("ghToken").value=""; $("ghMsg").textContent="Conectando…";
+  await ghSync(true); if (GH.on){ $("ghMsg").textContent=""; ghUI(); } else { try{ localStorage.removeItem(GH.key); }catch(e){} ghUI(); }
+});
+$("ghPull").addEventListener("click", ()=>ghSync());
+$("ghOff").addEventListener("click", ()=>{ try{ localStorage.removeItem(GH.key); }catch(e){} GH.on=false; ghUI(); $("localBanner").hidden=false; });
 $("copyData").addEventListener("click", ()=>{
   const txt = JSON.stringify(S);
   const done = ok => { $("copyMsg").textContent = ok ? "Copiado. Ahora pégalo en el otro dispositivo." : "No se pudo copiar automáticamente: selecciona el texto del cuadro y cópialo."; };
@@ -762,10 +843,10 @@ setSave("busy","Conectando…");
 
 (async function(){
   try{
-    if (!window.claude || !window.claude.use){ setSave("ok","Guardado en este navegador"); $("localBanner").hidden=false; return; }
+    if (!window.claude || !window.claude.use){ setSave("ok","Guardado en este navegador"); $("localBanner").hidden=false; enableGhSync(); return; }
     const [dbNs, user] = await Promise.all([claude.use("db"), claude.use("user")]);
     const id = user ? await user.id() : null;
-    if (!dbNs || !id){ setSave("ok","Guardado en este navegador"); $("localBanner").hidden=false; return; }
+    if (!dbNs || !id){ setSave("ok","Guardado en este navegador"); $("localBanner").hidden=false; enableGhSync(); return; }
     db = dbNs;
     const ref = db.collection("data/users/"+id).doc(DOC_KEY);
     const timer = setTimeout(()=>setSave("err","Sin respuesta del servidor; guardando en este navegador"), 10000);
