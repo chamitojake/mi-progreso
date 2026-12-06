@@ -467,7 +467,7 @@ async function ghSync(first){
     const remote = await ghPull();
     if (remote && Array.isArray(remote.ramos) && (first || !S.editado || (remote.editado||"") > S.editado)){
       const tab=S.tab; S = remote; S.tab = tab; try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){} renderAll();
-      ghState("ok","Sincronizado"); $("syncLast").textContent = "Datos bajados de GitHub ("+fechaTxt(remote.editado)+").";
+      ghState("ok","Sincronizado"); $("syncLast").textContent = "Datos bajados de GitHub"+(remote.editado?" ("+fechaTxt(remote.editado)+")":"")+".";
     } else if (!remote || (S.editado||"") > (remote.editado||"")){ await ghPush(); }
     else { ghState("ok","Sincronizado"); }
     GH.on = true; $("localBanner").hidden = true;
