@@ -71,6 +71,12 @@ header.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;al
 .c-ok{background:var(--ok-bg);color:var(--ok)} .c-warn{background:var(--warn-bg);color:var(--warn)}
 .c-bad{background:var(--bad-bg);color:var(--bad)} .c-info{background:var(--info-bg);color:var(--info)}
 .c-mute{background:var(--surface-2);color:var(--muted)}
+select.st{font-weight:600;border-width:1.5px}
+select.st-aprobado{background-color:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+select.st-inscrito{background-color:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+select.st-reprobado{background-color:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+select.st-pendiente{color:var(--muted)}
+select.st option{color:initial;background:initial;font-weight:400}
 .n-ok{color:var(--ok)} .n-warn{color:var(--warn)} .n-bad{color:var(--bad)}
 .tablewrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
@@ -504,7 +510,7 @@ const esc = s => String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;","
 const selRamo_ = () => S.ramos.find(r=>r.id===S.sel) || S.ramos.find(r=>r.estado==="inscrito") || S.ramos[0];
 
 function estadoChip(e){
-  return ({aprobado:'<span class="chip c-ok">Aprobado</span>', inscrito:'<span class="chip c-info">Cursando</span>',
+  return ({aprobado:'<span class="chip c-ok">Aprobado</span>', inscrito:'<span class="chip c-warn">Cursando</span>',
     reprobado:'<span class="chip c-bad">Reprobado</span>', pendiente:'<span class="chip c-mute">No inscrito</span>'})[e] || "";
 }
 function situacion(c){
@@ -696,7 +702,7 @@ function renderEdit(){
   $("cfWP").value = S.defWParc; $("cfWE").value = S.defWEx;
   $("tbEdit").innerHTML = S.ramos.map(r=>`<tr data-rid="${r.id}">
     <td><input data-f="nombre" id="rn-${r.id}" value="${esc(r.nombre)}" style="width:100%;min-width:160px" aria-label="Nombre">${r.ejemplo?'<span class="pill-ex">ejemplo</span>':''}</td>
-    <td><select data-f="estado" id="re-${r.id}" aria-label="Estado">${["inscrito","aprobado","reprobado","pendiente"].map(e=>`<option value="${e}" ${e===r.estado?"selected":""}>${({inscrito:"Cursando",aprobado:"Aprobado",reprobado:"Reprobado",pendiente:"No inscrito"})[e]}</option>`).join("")}</select></td>
+    <td><select data-f="estado" class="st st-${r.estado}" id="re-${r.id}" aria-label="Estado">${["inscrito","aprobado","reprobado","pendiente"].map(e=>`<option value="${e}" ${e===r.estado?"selected":""}>${({inscrito:"Cursando",aprobado:"Aprobado",reprobado:"Reprobado",pendiente:"No inscrito"})[e]}</option>`).join("")}</select></td>
     <td class="r"><input data-f="creditos" id="rc-${r.id}" class="pct" value="${esc(r.creditos)}" inputmode="numeric" aria-label="Créditos"></td>
     <td class="r"><input data-f="notaFinal" id="rf-${r.id}" class="grade" value="${r.notaFinal!=null?fmt(r.notaFinal):""}" placeholder="–" inputmode="decimal" aria-label="Nota final"></td>
     <td class="r"><button class="btn ghost danger" data-delr="${r.id}" title="Eliminar ramo" aria-label="Eliminar ramo">✕</button></td></tr>`).join("");
@@ -794,7 +800,7 @@ $("tbEdit").addEventListener("input", e=>{
 $("tbEdit").addEventListener("change", e=>{
   const tr = e.target.closest("tr[data-rid]"); if (!tr) return;
   const r = S.ramos.find(x=>x.id===tr.dataset.rid);
-  if (e.target.dataset.f==="estado"){ r.estado = e.target.value; renderPlan(); persist(); }
+  if (e.target.dataset.f==="estado"){ r.estado = e.target.value; e.target.className = "st st-"+r.estado; renderPlan(); persist(); }
 });
 $("tbEdit").addEventListener("click", e=>{
   const b = e.target.closest("[data-delr]"); if (!b) return;
