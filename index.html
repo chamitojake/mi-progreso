@@ -341,7 +341,7 @@ tr.click.simrow:hover td{background:var(--panel)}
       </div>
       <div id="syncOn" hidden>
         <p class="note" style="margin:0 0 10px">Conectado a <b>chamitojake/mi-progreso-datos</b>. Cada cambio se sube solo y al abrir la app se baja lo más reciente. <span id="syncLast"></span></p>
-        <div class="formrow"><button class="btn" id="ghPull">Actualizar ahora</button><button class="btn ghost danger" id="ghOff">Desconectar este dispositivo</button></div>
+        <div class="formrow"><button class="btn" id="ghPull">Actualizar ahora</button><button class="btn" id="ghCopy">Copiar código para otro dispositivo</button><button class="btn ghost danger" id="ghOff">Desconectar este dispositivo</button></div>
       </div>
     </div>
     <div class="card">
@@ -822,6 +822,11 @@ $("ghForm").addEventListener("submit", async ev=>{
   await ghSync(true); if (GH.on){ $("ghMsg").textContent=""; ghUI(); try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){} } else { try{ localStorage.removeItem(GH.key); }catch(e){} ghUI(); }
 });
 $("ghPull").addEventListener("click", ()=>ghSync());
+$("ghCopy").addEventListener("click", async ()=>{
+  const t = ghTok(); if (!t) return;
+  try{ await navigator.clipboard.writeText(t); $("syncLast").textContent = "Código copiado. Pégalo en el otro dispositivo en “Activar sincronización”."; }
+  catch(e){ $("syncLast").textContent = "No se pudo copiar automáticamente."; }
+});
 $("ghOff").addEventListener("click", ()=>{ try{ localStorage.removeItem(GH.key); }catch(e){} GH.on=false; ghUI(); $("localBanner").hidden=false; });
 $("copyData").addEventListener("click", ()=>{
   const txt = JSON.stringify(S);
