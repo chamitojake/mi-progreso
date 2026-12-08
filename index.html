@@ -330,11 +330,13 @@ tr.click.simrow:hover td{background:var(--panel)}
       <div class="section-h"><h2>Sincronizar con GitHub</h2><span class="save" id="syncState"><i></i><span>Desactivada</span></span></div>
       <div id="syncOff">
         <p class="note" style="margin:0 0 10px">Tus notas se guardan en el repositorio privado <b>chamitojake/mi-progreso-datos</b>, así el Mac y el iPhone muestran lo mismo. Pega aquí tu código de acceso de GitHub (se hace una vez en cada dispositivo y queda guardado solo en ese dispositivo).</p>
-        <div class="formrow">
+        <form class="formrow" id="ghForm" action="#" autocomplete="on">
+          <input type="text" name="username" autocomplete="username" value="mi-progreso-github" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
           <label for="ghToken" style="flex:1 1 240px">Código de acceso (token)
-            <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" style="width:100%"></label>
-          <button class="btn primary" id="ghConnect">Conectar</button>
-        </div>
+            <input id="ghToken" name="password" type="password" autocomplete="current-password" spellcheck="false" placeholder="github_pat_…" style="width:100%"></label>
+          <button type="submit" class="btn primary" id="ghConnect">Conectar</button>
+        </form>
+        <p class="note" style="margin:8px 0 0">Si el iPhone o el Mac te ofrece <b>guardar la contraseña</b>, acepta: la próxima vez se rellena sola con Face ID o Touch ID.</p>
         <p class="note" id="ghMsg" aria-live="polite" style="margin:8px 0 0"></p>
       </div>
       <div id="syncOn" hidden>
@@ -482,6 +484,7 @@ async function ghSync(first){
 function ghUI(){ const on=!!ghTok(); $("syncOff").hidden=on; $("syncOn").hidden=!on; if(!on) ghState("","Desactivada"); }
 function enableGhSync(){
   $("syncCard").hidden = false; ghUI();
+  try{ if (ghTok() && navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   if (ghTok()) ghSync();
   document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible" && ghTok()) ghSync(); });
 }
@@ -811,11 +814,12 @@ $("tbEdit").addEventListener("click", e=>{
 function fechaTxt(iso){ try{ return new Date(iso).toLocaleString("es-CL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}); }catch(e){ return iso; } }
 function showLastEdit(){ const el=$("lastEdit"); if (el) el.textContent = S.editado ? "Última modificación aquí: "+fechaTxt(S.editado)+"." : ""; }
 $("goSync").addEventListener("click", ()=>{ showTab("calc"); renderPlan(); renderEdit(); $("syncCard").scrollIntoView({block:"start"}); $("ghToken").focus(); });
-$("ghConnect").addEventListener("click", async ()=>{
+$("ghForm").addEventListener("submit", async ev=>{
+  ev.preventDefault();
   const t = $("ghToken").value.trim(); if (!t){ $("ghMsg").textContent="Pega tu código de acceso primero."; return; }
   try{ localStorage.setItem(GH.key, t); }catch(e){ $("ghMsg").textContent="Este navegador no permite guardar el código."; return; }
   $("ghToken").value=""; $("ghMsg").textContent="Conectando…";
-  await ghSync(true); if (GH.on){ $("ghMsg").textContent=""; ghUI(); } else { try{ localStorage.removeItem(GH.key); }catch(e){} ghUI(); }
+  await ghSync(true); if (GH.on){ $("ghMsg").textContent=""; ghUI(); try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){} } else { try{ localStorage.removeItem(GH.key); }catch(e){} ghUI(); }
 });
 $("ghPull").addEventListener("click", ()=>ghSync());
 $("ghOff").addEventListener("click", ()=>{ try{ localStorage.removeItem(GH.key); }catch(e){} GH.on=false; ghUI(); $("localBanner").hidden=false; });
