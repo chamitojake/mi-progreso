@@ -214,6 +214,10 @@ tr.click.simrow:hover td{background:var(--panel)}
 
 <div class="wrap">
   <div class="save" id="saveState" aria-live="polite" style="justify-content:flex-end"><i></i><span>Cargando…</span></div>
+  <div id="fbTop" class="card" hidden style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+    <div style="min-width:0;flex:1 1 240px"><b>Inicia sesión para ver tus notas en el teléfono y en el computador.</b> <span class="note" style="color:inherit">Solo tú puedes verlas.</span><p class="note" id="fbMsg" aria-live="polite" style="margin:6px 0 0"></p></div>
+    <button class="btn primary" id="fbGoogle">Entrar con Google</button>
+  </div>
   <div id="localBanner" class="card" hidden style="border-color:var(--warn);background:var(--warn-bg);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
     <div style="min-width:0;flex:1 1 260px"><b>Tus datos se guardan solo en este dispositivo.</b> <span class="note" style="color:inherit">Activa la sincronización con GitHub para ver lo mismo en el Mac y el iPhone.</span></div>
     <button class="btn primary" id="goSync">Activar sincronización</button>
@@ -326,6 +330,11 @@ tr.click.simrow:hover td{background:var(--panel)}
       </table></div>
       <p class="note" style="margin:10px 0 0">Malla tomada de tu Progreso Académico (3-dic-2026). Los créditos por ramo son estimados: el portal solo muestra totales (50 aprobados, 50 inscritos, 204 del plan). La nota final solo se usa para ramos aprobados o reprobados.</p>
     </div>
+    <div class="card" id="fbCard" hidden>
+      <div class="section-h"><h2>Mi cuenta</h2></div>
+      <p class="note" style="margin:0 0 10px">Sesión iniciada como <b id="fbWho"></b>. Tus notas se guardan en tu cuenta y se ven iguales en todos tus dispositivos.</p>
+      <div class="formrow"><button class="btn ghost danger" id="fbOutBtn">Cerrar sesión</button></div>
+    </div>
     <div class="card" id="syncCard" hidden>
       <div class="section-h"><h2>Sincronizar con GitHub</h2><span class="save" id="syncState"><i></i><span>Desactivada</span></span></div>
       <div id="syncOff">
@@ -346,7 +355,7 @@ tr.click.simrow:hover td{background:var(--panel)}
     </div>
     <div class="card">
       <div class="section-h"><h2>Pasar mis datos a otro dispositivo</h2></div>
-      <p class="note" style="margin:0 0 10px">Tus notas se guardan solo en este teléfono o computador; nadie más las ve. Para no perderlas, abre siempre la app desde el ícono de la pantalla de inicio y de vez en cuando toca “Copiar mis datos” y guárdalos en Notas.</p>
+      <p class="note" style="margin:0 0 10px">Lo más fácil es tocar <b>Entrar con Google</b> arriba: tus notas quedan en tu cuenta y se ven iguales en el teléfono y el computador. Si prefieres no iniciar sesión, puedes pasarlas a mano con estos botones.</p>
       <p class="note" style="margin:0 0 10px">Copia tus datos aquí y pégalos en el otro dispositivo (o al revés). Incluye ramos, % y todas tus notas. <span id="lastEdit"></span></p>
       <div class="formrow">
         <button class="btn" id="copyData">Copiar mis datos</button>
@@ -359,6 +368,9 @@ tr.click.simrow:hover td{background:var(--panel)}
   </section>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 (function(){
 "use strict";
@@ -491,6 +503,7 @@ function enableGhSync(){ return;
 }
 function persist(){
   S.editado = new Date().toISOString();
+  if (typeof fbSchedule==="function") fbSchedule();
   if (GH.on && ghTok()){ clearTimeout(GH.timer); ghState("busy","Pendiente…"); GH.timer = setTimeout(ghPush, 1500); }
   try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){}
   clearTimeout(saveTimer);
@@ -889,6 +902,54 @@ setSave("busy","Conectando…");
     }
   }catch(e){ setSave("ok","Guardado en este navegador"); }
 })();
+const FB_CONFIG = {"apiKey":"AIzaSyAGFJ8Bqsd5hk7EczeESYkgr6GPgCI_I7U","authDomain":"mi-progreso-duoc.firebaseapp.com","projectId":"mi-progreso-duoc","storageBucket":"mi-progreso-duoc.firebasestorage.app","messagingSenderId":"194487235930","appId":"1:194487235930:web:61e3178a96ca0e96892f63"};
+const FB = {on:false, doc:null, timer:null, unsub:null};
+function fbApply(r){ const tab=S.tab; S=r; S.tab=tab; try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){} renderAll(); setSave("ok","Sincronizado"); }
+function fbPush(){
+  if (!FB.doc) return;
+  setSave("busy","Guardando…");
+  FB.doc.set({json: JSON.stringify(S), editado: S.editado||"", actualizado: firebase.firestore.FieldValue.serverTimestamp()})
+    .then(()=>setSave("ok","Guardado en tu cuenta")).catch(()=>setSave("err","Sin conexión, se guardó en este dispositivo"));
+}
+function fbSchedule(){ if (!FB.on) return; clearTimeout(FB.timer); FB.timer = setTimeout(fbPush, 800); }
+function fbInit(){
+  if (!FB_CONFIG || !window.firebase) return;
+  $("fbTop").hidden = false;
+  firebase.initializeApp(FB_CONFIG);
+  const auth = firebase.auth(), db = firebase.firestore();
+  const prov = () => { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:"select_account"}); return p; };
+  $("fbGoogle").addEventListener("click", async ()=>{
+    $("fbMsg").textContent = "";
+    try{ await auth.signInWithPopup(prov()); }
+    catch(e){
+      if (e.code==="auth/popup-blocked" || e.code==="auth/operation-not-supported-in-this-environment"){ try{ await auth.signInWithRedirect(prov()); }catch(e2){ $("fbMsg").textContent = "No se pudo iniciar sesión ("+e2.code+")."; } }
+      else if (e.code!=="auth/popup-closed-by-user" && e.code!=="auth/cancelled-popup-request") $("fbMsg").textContent = "No se pudo iniciar sesión ("+e.code+").";
+    }
+  });
+  $("fbOutBtn").addEventListener("click", ()=>auth.signOut());
+  auth.onAuthStateChanged(async u=>{
+    if (FB.unsub){ FB.unsub(); FB.unsub = null; }
+    FB.on = false; FB.doc = null;
+    $("fbTop").hidden = !!u; $("fbCard").hidden = !u;
+    if (!u){ setSave("ok","Guardado en este navegador"); return; }
+    $("fbWho").textContent = u.email || u.displayName || "tu cuenta";
+    FB.doc = db.collection("usuarios").doc(u.uid);
+    setSave("busy","Sincronizando…");
+    try{
+      const snap = await FB.doc.get();
+      const remote = snap.exists ? JSON.parse(snap.data().json) : null;
+      FB.on = true;
+      if (remote && Array.isArray(remote.ramos) && (remote.editado||"") > (S.editado||"")) fbApply(remote);
+      else if (!remote || (S.editado||"") > (remote.editado||"")) fbPush();
+      else setSave("ok","Sincronizado");
+      FB.unsub = FB.doc.onSnapshot(sn=>{
+        if (!sn.exists || sn.metadata.hasPendingWrites) return;
+        try{ const r = JSON.parse(sn.data().json); if (Array.isArray(r.ramos) && (r.editado||"") > (S.editado||"")) fbApply(r); }catch(e){}
+      });
+    }catch(e){ setSave("err","No se pudo sincronizar"); $("fbMsg").textContent = "No se pudo leer tu cuenta ("+(e.code||e.message)+")."; }
+  });
+}
+fbInit();
 })();
 </script>
 
